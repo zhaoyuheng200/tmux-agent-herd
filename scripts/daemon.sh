@@ -185,5 +185,5 @@ while :; do
   fi
   PREV_SUMMARY="$new_summary"
 
-  sleep "$INTERVAL"
+  sleep "$INTERVAL" 9>&-   # do not hold the lock: a killed daemon's sleep would block its replacement
 done
