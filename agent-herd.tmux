@@ -28,7 +28,7 @@ tmux bind-key "$GOTO_KEY" run-shell "$CURRENT_DIR/bin/herd goto"
 # --- status-left summary module (append; do NOT clobber the full status-right) ---
 # Only append once, even across reloads.
 if ! tmux show-option -gv status-left 2>/dev/null | grep -q '@agent_summary'; then
-  tmux set-option -ga status-left " #[align=left]#{E:@agent_summary}"
+  tmux set-option -ga status-left "#{E:@agent_summary}"
 fi
 
 # --- launch the daemon detached; flock inside guarantees a single instance ---

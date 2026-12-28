@@ -16,7 +16,9 @@ detect + display + notify + navigate layer.
   `working` / `blocked` / `idle` (`unknown` when a signal is ambiguous). Detection
   rules are ported from Herdr's open-source detection manifests (see Attribution).
 - **Status display.** A colored pill on each agent pane's border (`● blocked`,
-  `◐ working`, `○ idle`) and an aggregate `!N *N .N` module on the status line.
+  `◐ working`, `○ idle`) and an aggregate pill on the status line
+  (`● 1 ◐ 2 ○ 25`), its robot icon colored by the most urgent state. It uses catppuccin's
+  colors and separators when that theme is loaded.
 - **Blocked notification.** When a pane transitions *into* `blocked`, one
   edge-triggered notification fires (tmux message and/or an OSC-9 desktop toast).
 - **Navigator.** `prefix + g` opens an fzf popup of all agent panes, most recently active first
@@ -91,6 +93,7 @@ Then `prefix + r` to reload. After updating the plugin, stop the old daemon firs
 | `@agent_herd_interval` | `1` | poll seconds |
 | `@agent_notify` | `both` | `both` / `display-message` / `osc9` / `off` |
 | `@agent_notify_kiro` | (off) | set `on` to enable Kiro blocked toasts (see Limitations) |
+| `@agent_herd_icon` | robot (Nerd Font) | icon on the status-line pill |
 | `@agent_herd_key` | `g` | `prefix+<key>` opens the navigator |
 | `@agent_herd_goto_key` | `G` | `prefix+<key>` jumps to the next blocked agent |
 

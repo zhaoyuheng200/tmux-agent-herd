@@ -32,6 +32,30 @@ LOCK="$RUN_DIR/daemon.lock"
 exec 9>"$LOCK"
 if ! flock -n 9; then exit 0; fi
 
+# Status-line pill: catppuccin's palette and separators when loaded, else macchiato
+# colors and square ends. Read once; restart the daemon after a theme change.
+opt_or() { local v; v="$(get_opt "$1")"; printf '%s' "${v:-$2}"; }
+C_RED="$(opt_or @thm_red '#ed8796')"
+C_PEACH="$(opt_or @thm_peach '#f5a97f')"
+C_GREEN="$(opt_or @thm_green '#a6da95')"
+C_CRUST="$(opt_or @thm_crust '#181926')"
+C_SURFACE="$(opt_or @thm_surface_0 '#363a4f')"
+SEP_L="$(get_opt @catppuccin_status_left_separator)"
+SEP_R="$(get_opt @catppuccin_status_right_separator)"
+ICON="$(opt_or @agent_herd_icon $'\xf3\xb0\x9a\xa9 ')"   # nf-md-robot
+
+# summary_pill <blocked> <working> <idle>: icon cap in the most urgent state's color,
+# then the non-zero counts. Prints nothing when there are no agents.
+summary_pill() {
+  local cap="" body=""
+  [ "$3" -gt 0 ] && { cap="$C_GREEN"; body=" #[fg=$C_GREEN]○ $3"; }
+  [ "$2" -gt 0 ] && { cap="$C_PEACH"; body=" #[fg=$C_PEACH]◐ $2$body"; }
+  [ "$1" -gt 0 ] && { cap="$C_RED";   body=" #[fg=$C_RED]● $1$body"; }
+  [ -n "$cap" ] || return 0
+  printf '%s' "#[fg=$cap,bg=default]$SEP_L#[fg=$C_CRUST,bg=$cap]$ICON" \
+    "#[bg=$C_SURFACE]$body#[fg=$C_SURFACE,bg=default]$SEP_R#[default]"
+}
+
 is_known() { case " $KNOWN_CMDS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 agent_of() {
   case "$1" in
@@ -164,11 +188,7 @@ while :; do
   done
 
   # Aggregate summary option for the status line (only shows non-zero groups).
-  summary=""
-  [ "$n_blocked" -gt 0 ] && summary="${summary}#[fg=#ed8796]!$n_blocked "
-  [ "$n_working" -gt 0 ] && summary="${summary}#[fg=#f5a97f]*$n_working "
-  [ "$n_idle"    -gt 0 ] && summary="${summary}#[fg=#a6da95].$n_idle "
-  new_summary="${summary% }"
+  new_summary="$(summary_pill "$n_blocked" "$n_working" "$n_idle")"
   tmux set-option -gq @agent_summary "$new_summary" 2>/dev/null || true
 
   # Atomic state.json for the CLI + navigator.
