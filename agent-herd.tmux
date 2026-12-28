@@ -13,7 +13,7 @@ set_default() {
 }
 
 # --- config defaults (override any of these in tmux.conf BEFORE the run line) ---
-set_default @agent_herd_interval "2"           # poll seconds
+set_default @agent_herd_interval "1"           # poll seconds
 set_default @agent_notify "both"               # both|display-message|osc9|off
 set_default @agent_herd_key "g"                # prefix+<key> -> navigator popup
 set_default @agent_herd_goto_key "G"           # prefix+<key> -> jump to next blocked

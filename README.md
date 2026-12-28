@@ -20,8 +20,8 @@ detect + display + notify + navigate layer.
 - **Blocked notification.** When a pane transitions *into* `blocked`, one
   edge-triggered notification fires (tmux message and/or an OSC-9 desktop toast).
 - **Navigator.** `prefix + g` opens an fzf popup of all agent panes, most recently active first
-  (Claude: time of the last prompt or reply), with a live preview; Enter jumps to the pane.
-  `prefix + G` jumps directly to the next blocked agent.
+  (Claude: when its status last changed), with a live preview; Enter jumps to the pane.
+  `prefix + G` jumps directly to the next blocked agent, in any session; press again for the one after.
 - **`herd` CLI.** `herd list | blocked | goto | nav | explain <target> | status`.
 
 Supported agents out of the box: **Claude Code**, **Kiro CLI**, **Codex**
@@ -30,7 +30,16 @@ Supported agents out of the box: **Claude Code**, **Kiro CLI**, **Codex**
 
 ## How detection works (the interesting part)
 
-The daemon reads each pane's recent bottom buffer with `tmux capture-pane -p` and
+**Claude Code reports its own status.** Each running Claude keeps
+`~/.claude/sessions/<pid>.json` with `status` (`busy` / `idle` / `waiting`) and the time it
+last changed. The daemon reads all of them with one `jq` call per poll and matches each
+process to its pane by tty. No screen is read for those panes. The files are undocumented,
+so a pane with no usable file falls back to the screen rules below, which also serve Kiro
+and Codex.
+
+**Screen rules (fallback, Kiro, Codex):**
+
+The daemon reads the pane's recent bottom buffer with `tmux capture-pane -p` and
 the pane title with `#{pane_title}`, then applies per-agent rules in priority order
 (highest wins), mirroring Herdr's screen-manifest engine:
 
@@ -72,13 +81,14 @@ Add to `~/.config/tmux/tmux.conf` (anywhere after the plugin list, before the fi
 run-shell '~/code/tmux-agent-herd/agent-herd.tmux'
 ```
 
-Then `prefix + r` to reload. Add `~/code/tmux-agent-herd/bin` to `PATH` to use `herd`.
+Then `prefix + r` to reload. After updating the plugin, stop the old daemon first
+(`pkill -f tmux-agent-herd/scripts/daemon.sh`); a reload alone keeps it running. Add `~/code/tmux-agent-herd/bin` to `PATH` to use `herd`.
 
 ## Configuration (set before the run-shell line)
 
 | Option | Default | Meaning |
 |---|---|---|
-| `@agent_herd_interval` | `2` | poll seconds |
+| `@agent_herd_interval` | `1` | poll seconds |
 | `@agent_notify` | `both` | `both` / `display-message` / `osc9` / `off` |
 | `@agent_notify_kiro` | (off) | set `on` to enable Kiro blocked toasts (see Limitations) |
 | `@agent_herd_key` | `g` | `prefix+<key>` opens the navigator |
@@ -91,10 +101,9 @@ already has a custom border format.
 
 ## Performance
 
-One full scan of 12 agent panes measured ~0.64s wall on a dev desktop (dominated by
-per-pane subprocess spawning), i.e. ~30% duty cycle at a 2s interval. Fine for a
-handful-to-a-dozen agents on a workstation. If you run many more panes or want lower
-overhead, the daemon is contract-compatible with a drop-in Rust rewrite (roadmap M7)
+Claude panes cost one `jq` call per poll in total, however many there are. Each pane that
+needs the screen rules costs ~50-70 ms of subprocess spawning per poll, so raise
+`@agent_herd_interval` if you run many Kiro or Codex panes. For lower overhead there, the daemon is contract-compatible with a drop-in Rust rewrite (roadmap M7)
 that does in-process matching and one control-mode connection instead of per-poll forks.
 
 ## Limitations

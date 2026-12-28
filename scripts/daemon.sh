@@ -16,7 +16,7 @@ DETECT="$ROOT/scripts/detect.sh"
 NOTIFY="$ROOT/scripts/notify.sh"
 
 get_opt() { tmux show-option -gqv "$1" 2>/dev/null; }
-INTERVAL="$(get_opt @agent_herd_interval)"; INTERVAL="${INTERVAL:-2}"
+INTERVAL="$(get_opt @agent_herd_interval)"; INTERVAL="${INTERVAL:-1}"
 KNOWN_CMDS="claude claude-code kiro kiro-cli codex"
 
 # Per-tmux-socket runtime dir (multi-server safe). tmux exposes the socket path
@@ -42,6 +42,49 @@ agent_of() {
   esac
 }
 
+# Claude Code keeps one file per live process in sessions/<pid>.json with its own
+# status (busy / idle / waiting) and when that last changed. Reading them all is one
+# jq call, and it is what Claude says about itself, so it beats scraping the screen.
+# The files are undocumented: a pane with no usable file falls back to detect.sh.
+CLAUDE_SESSIONS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
+declare -A TTY_OF_PID=()              # pid -> tty, looked up once per process
+declare -A REG_STATE=() REG_TS=()     # tty -> state / epoch of the last status change
+
+read_claude_registry() {
+  REG_STATE=() REG_TS=()
+  local files=("$CLAUDE_SESSIONS"/*.json) rows=() new=() row pid status ts tty state
+  [ -e "${files[0]}" ] || return 0
+  # awk 1 ends every file with a newline, so one caught mid-rewrite fails alone.
+  mapfile -t rows < <(awk 1 "${files[@]}" 2>/dev/null | jq -Rr 'fromjson?
+    | select((.kind // "interactive") == "interactive" and .pid and .status)
+    | [.pid, .status, ((.statusUpdatedAt // .updatedAt // 0) / 1000 | floor)] | @tsv' 2>/dev/null)
+
+  for row in "${rows[@]}"; do
+    pid="${row%%$'\t'*}"
+    [ -n "${TTY_OF_PID[$pid]:-}" ] || new+=("$pid")
+  done
+  if [ "${#new[@]}" -gt 0 ]; then
+    while read -r pid tty; do
+      [ -n "$tty" ] && TTY_OF_PID[$pid]="/dev/${tty#/dev/}"
+    done < <(IFS=,; ps -o pid=,tty= -p "${new[*]}" 2>/dev/null)
+  fi
+
+  for row in "${rows[@]}"; do
+    IFS=$'\t' read -r pid status ts <<<"$row"
+    kill -0 "$pid" 2>/dev/null || { unset "TTY_OF_PID[$pid]"; continue; }
+    tty="${TTY_OF_PID[$pid]:-}"
+    [ -n "$tty" ] || continue
+    case "$status" in
+      busy) state=working ;;
+      waiting) state=blocked ;;
+      idle) state=idle ;;
+      *) continue ;;                  # a status we do not know: let the screen decide
+    esac
+    # Two sessions on one tty (one suspended): the most recently active one counts.
+    if [ "$ts" -ge "${REG_TS[$tty]:-0}" ]; then REG_STATE[$tty]="$state"; REG_TS[$tty]="$ts"; fi
+  done
+}
+
 # In-memory maps keyed by pane target -> prior hash / counter / state.
 declare -A PREV_HASH PREV_COUNTER PREV_STATE
 
@@ -53,16 +96,18 @@ trap cleanup EXIT
 while :; do
   tmux has-session 2>/dev/null || break   # server gone -> die (no orphan)
 
-  # One discovery call: target|cmd|pane_pid|title  for every pane.
+  read_claude_registry
+
+  # One discovery call: target|cmd|tty|activity|title  for every pane.
   mapfile -t panes < <(tmux list-panes -a -F \
-    '#{session_name}:#{window_index}.#{pane_index}|#{pane_current_command}|#{pane_title}' 2>/dev/null)
+    '#{session_name}:#{window_index}.#{pane_index}|#{pane_current_command}|#{pane_tty}|#{window_activity}|#{pane_title}' 2>/dev/null)
 
   declare -A seen=()
   n_blocked=0 n_working=0 n_idle=0
   json_entries=()
 
   for line in "${panes[@]}"; do
-    IFS='|' read -r target cmd title <<<"$line"
+    IFS='|' read -r target cmd tty ts title <<<"$line"
     is_known "$cmd" || continue
     agent="$(agent_of "$cmd")"
     [ -n "$agent" ] || continue
@@ -71,10 +116,15 @@ while :; do
     ph="${PREV_HASH[$target]:-}"
     pc="${PREV_COUNTER[$target]:-}"
 
-    # Classify in one capture. --meta prints "state|cur_hash|counter"; we carry
-    # the hash+counter into the next poll so the detector can prove motion.
-    meta="$("$DETECT" --target "$target" --title "$title" \
-              --prev-hash "$ph" --prev-counter "$pc" --meta 2>/dev/null || echo 'unknown||')"
+    if [ "$agent" = claude ] && [ -n "${REG_STATE[$tty]:-}" ]; then
+      meta="${REG_STATE[$tty]}||"
+      ts="${REG_TS[$tty]}"
+    else
+      # Classify in one capture. --meta prints "state|cur_hash|counter"; we carry
+      # the hash+counter into the next poll so the detector can prove motion.
+      meta="$("$DETECT" --target "$target" --title "$title" \
+                --prev-hash "$ph" --prev-counter "$pc" --meta 2>/dev/null || echo 'unknown||')"
+    fi
     state="${meta%%|*}"; rest="${meta#*|}"
     cur_hash="${rest%%|*}"; cur_counter="${rest#*|}"
     [ -n "$state" ] || state=unknown
@@ -102,7 +152,7 @@ while :; do
     esac
 
     esc_title="${title//\\/\\\\}"; esc_title="${esc_title//\"/\\\"}"
-    json_entries+=("{\"target\":\"$target\",\"agent\":\"$agent\",\"state\":\"$state\",\"title\":\"$esc_title\"}")
+    json_entries+=("{\"target\":\"$target\",\"agent\":\"$agent\",\"state\":\"$state\",\"ts\":${ts:-0},\"title\":\"$esc_title\"}")
   done
 
   # Drop options for panes that disappeared this poll.

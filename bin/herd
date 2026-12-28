@@ -32,12 +32,17 @@ case "$cmd" in
     ;;
   goto)
     need_state
-    t="$(jq -r '.panes[] | select(.state=="blocked") | .target' "$STATE_JSON" | head -1)"
+    # The blocked pane after the current one, wrapping round, so repeated presses visit each.
+    here="$(tmux display-message -p '#{session_name}:#{window_index}.#{pane_index}' 2>/dev/null)"
+    t="$(jq -r --arg here "$here" '[.panes[] | select(.state=="blocked" or .target==$here)] as $p
+      | ($p | map(.target) | index($here) // -1) as $i
+      | ($p[$i+1:] + $p[:$i+1]) | map(select(.state=="blocked")) | .[0].target // empty' "$STATE_JSON")"
     if [ -z "$t" ]; then
       tmux display-message "no blocked agents" 2>/dev/null || echo "no blocked agents"
       exit 0
     fi
     win="${t%.*}"
+    tmux switch-client -t "$win" 2>/dev/null || true   # it may be in another session
     tmux select-window -t "$win" 2>/dev/null || true
     tmux select-pane -t "$t" 2>/dev/null || true
     ;;

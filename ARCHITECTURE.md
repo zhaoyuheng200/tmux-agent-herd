@@ -78,7 +78,9 @@ its own clock and the redraw path just reads a string.
    is why a pane titled `star Claude Code` but running `zsh` (Claude already exited)
    is correctly ignored.
 
-2. CLASSIFY -- for each agent pane, `detect.sh --meta` runs `capture-pane -p` on the
+2. CLASSIFY -- a Claude pane takes its state from Claude's own
+   `~/.claude/sessions/<pid>.json` (matched by tty, all files read in one `jq` call).
+   For every other agent pane, and a Claude pane with no usable file, `detect.sh --meta` runs `capture-pane -p` on the
    bottom ~40 lines plus reads the title, then applies that agent's rules and prints
    `state|screen_hash|counter` from a single capture. The daemon remembers the hash
    and counter so the next poll can prove the screen moved (see Detection below).
@@ -93,7 +95,7 @@ its own clock and the redraw path just reads a string.
    the status line interpolates one option, and `herd`/navigator run `jq` over the
    JSON. All cheap and safe to call on every redraw or keypress.
 
-## Detection: how state is decided (the interesting part)
+## Detection: how state is decided from the screen (fallback, Kiro, Codex)
 
 Input per pane: the bottom-of-buffer text (`capture-pane -p`) and the pane title.
 Rules are applied in priority order, ported from herdr's TOML manifests
