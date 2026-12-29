@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# notify.sh <target> <agent> <title> -- notify that a pane just became blocked.
+# notify.sh <blocked|done> <target> <agent> <title> -- notify that a pane entered that state.
 #
-# Delivery mode from @agent_notify (default "both"):
+# Delivery mode from @agent_notify (default "both"), or for done from @agent_notify_done
+# (default "display-message"):
 #   display-message : tmux status-line message (always visible, in-terminal)
 #   osc9            : OSC 9 desktop notification written to each attached client's
 #                     tty -- reaches WezTerm/Mac. NOTE: this is written to the
@@ -13,10 +14,15 @@
 #   off             : nothing
 set -uo pipefail
 
-target="${1:-}"; agent="${2:-}"; title="${3:-}"
+state="${1:-}"; target="${2:-}"; agent="${3:-}"; title="${4:-}"
 [ -n "$target" ] || exit 0
 
-mode="$(tmux show-option -gqv @agent_notify 2>/dev/null)"; mode="${mode:-both}"
+case "$state" in
+  done) mode="$(tmux show-option -gqv @agent_notify_done 2>/dev/null)"; mode="${mode:-display-message}"
+        icon="✓" color="#8aadf4" words="finished" ;;
+  *)    mode="$(tmux show-option -gqv @agent_notify 2>/dev/null)"; mode="${mode:-both}"
+        icon="●" color="#ed8796" words="needs you" ;;
+esac
 [ "$mode" = off ] && exit 0
 
 # Suppress notifications for agents whose blocked UI is not yet verified live.
@@ -26,10 +32,15 @@ if [ "$agent" = kiro ] && [ "$(tmux show-option -gqv @agent_notify_kiro 2>/dev/n
   exit 0
 fi
 
-msg="agent blocked: $target  ${title:-$agent}"
+title="${title//[[:cntrl:]]/ }"
+msg="$icon ${title:-$agent} $words ($target)"
 
 if [ "$mode" = display-message ] || [ "$mode" = both ]; then
-  tmux display-message "#[fg=#ed8796,bold] $msg" 2>/dev/null || true
+  # A title is the agent's text, and tmux would run a "#(command)" in it: double every # and %.
+  safe="${msg//#/##}"; safe="${safe//%/%%}"
+  while IFS= read -r client; do
+    tmux display-message -c "$client" "#[fg=$color,bold] $safe" 2>/dev/null || true
+  done < <(tmux list-clients -F '#{client_name}' 2>/dev/null)
 fi
 
 if [ "$mode" = osc9 ] || [ "$mode" = both ]; then

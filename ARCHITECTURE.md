@@ -155,3 +155,20 @@ state is a live view, not saved state.
   so there are no orphan loops.
 - The runtime directory is keyed on the tmux socket path (`#{socket_path}` hashed),
   so multiple tmux servers do not collide.
+
+## Sidebar, done and tab marks
+
+- **`done` is the daemon's, not the detector's.** A pane going from working or blocked to idle becomes
+  `done` unless a client with the `focused` flag shows its window. The published `@agent_state` carries it
+  across a daemon restart.
+- **Hooks wake the daemon.** Window, session and focus changes write to `<run dir>/wake`, which the
+  poll loop waits on, so `done` clears at once and not at the next poll.
+- **One sidebar pane per window, made when the window is first on screen.** tmux has no pane that stays
+  while windows change. Moving a single pane around would resize two windows at every switch, and each
+  resize makes the agents in them redraw.
+- **It is always the last pane.** Full height on the right, so no other pane's index changes, and
+  removing it from a tmux-resurrect save (`sidebar.sh strip-save`, on `@resurrect-hook-post-save-layout`)
+  leaves a layout tmux can still restore. The sidebar is off after a server restart.
+- **One process draws all of them.** The panes run an `sh` that waits forever; `sidebar.py` opens each pane's
+  terminal, writes the list there and reads its keys and clicks, so memory does not grow with windows.
+- **The sidebar only reads `state.json`.** Set `@agent_state` and that file and it follows.

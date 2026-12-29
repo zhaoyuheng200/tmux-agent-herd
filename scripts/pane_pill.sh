@@ -14,6 +14,7 @@ state="$(tmux show-option -pqv -t "$target" @agent_state 2>/dev/null)"
 c() { tmux show-option -gqv "$1" 2>/dev/null; }
 case "$state" in
   blocked) col="$(c @thm_red)";   icon="●" ;;
+  done)    col="$(c @thm_blue)";  icon="✓" ;;
   working) col="$(c @thm_peach)"; icon="◐" ;;
   idle)    col="$(c @thm_green)"; icon="○" ;;
   *)       col="$(c @thm_overlay_0)"; icon="◌" ;;
