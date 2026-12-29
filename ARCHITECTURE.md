@@ -159,7 +159,7 @@ state is a live view, not saved state.
 ## Sidebar, done and tab marks
 
 - **`done` is the daemon's, not the detector's.** A pane going from working or blocked to idle becomes
-  `done` unless a client with the `focused` flag shows its window. The published `@agent_state` carries it
+  `done` unless the client used last shows its window and has the `focused` flag. The published `@agent_state` carries it
   across a daemon restart.
 - **Hooks wake the daemon.** Window, session and focus changes write to `<run dir>/wake`, which the
   poll loop waits on, so `done` clears at once and not at the next poll.

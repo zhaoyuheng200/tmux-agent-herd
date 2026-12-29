@@ -18,8 +18,8 @@ detect + display + notify + navigate layer.
 - **Status detection.** A background daemon polls each agent pane and classifies it
   `working` / `blocked` / `done` / `idle` (`unknown` when a signal is ambiguous). Detection
   rules are ported from Herdr's open-source detection manifests (see Attribution).
-- **Done, not looked at.** An agent that stops while its window is not on a focused terminal is
-  `done` until you look at it, then `idle`. Finished work does not disappear among idle agents.
+- **Done, not looked at.** An agent that stops while its window is not on the terminal you used last
+  (or that terminal has lost focus) is `done` until you look at it, then `idle`. Finished work does not disappear among idle agents.
 - **Sidebar.** `prefix + b` shows a list of every agent on the right of each window: the ones that
   need you first (with what Claude is waiting for), then working, then idle. Click a row to jump.
   From the keyboard, move into it like any pane: arrows or `j`/`k` and Enter, Esc to go back. Other

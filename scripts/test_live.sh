@@ -66,6 +66,16 @@ term send-keys -l "$(printf '\033[<0;170;%sM\033[<0;170;%sm' "$row" "$row")"
 check "a click on a row jumps there"               at "$B"
 check "the window left behind has its agent active" [ "$(t display -p -t "$C" '#{pane_active}')" = 1 ]
 
+# A phone that lost its connection: still attached and "focused", showing homelab, never used again.
+term new-session -d -x 200 -y 50 -s stale "tmux -L $SOCK attach -t homelab"; sleep 2.1
+t switch-client -c "$(t list-clients -F '#{client_activity} #{client_name}' | sort -n | head -1 | cut -d' ' -f2)" -t "$D"
+term send-keys -t =0: Left; sleep 1.2
+S="$(t list-panes -s -t homelab -f '#{&&:#{window_active},#{?@agent_sidebar,0,1}}' -F '#{pane_id}')"
+set_status "$S" busy; check "an agent only a stale client shows works" state_is "$S" working
+set_status "$S" idle; check "and is done when it finishes" state_is "$S" done
+term kill-session -t stale; t switch-client -t "$B"; term send-keys -t =0: Left
+check "looking at it clears it"                    state_is "$S" idle
+
 n="$(t list-panes -a -f '#{@agent_sidebar}' -F x | wc -l)"
 term resize-window -x 80 -y 50; check "a narrow terminal loses its sidebar" bars $((n - 1))
 term resize-window -x 200 -y 50; check "a wide one gets it back" bars "$n"

@@ -150,21 +150,28 @@ while :; do
   read_claude_registry
 
   # One discovery call: the windows people are looking at (C lines), then every pane (P lines).
-  # "Looking at" = shown by a client whose terminal has focus, so a session left open on
-  # another computer does not count.
+  # "Looking at" = shown by the client used last, if its terminal has focus. Not by any client with
+  # focus: a phone that dropped off the network stays attached, and focused, for hours.
   declare -A viewed=()
+  latest=-1 looking=""
   panes=() server="" misplaced=""
   while IFS= read -r line; do
     case "$line" in
-      C\|*focused*) line="${line#C|}"; viewed[${line%%|*}]=1 ;;
+      C\|*)
+        IFS='|' read -r _ used win flags <<<"$line"
+        if [ "$used" -ge "$latest" ]; then
+          latest="$used"
+          case "$flags" in *focused*) looking="$win" ;; *) looking="" ;; esac
+        fi ;;
       P\|*) panes+=("${line#P|}") ;;
       S\|*) server="$line" ;;
       B\|0\|1111|B\|1\|*) ;;             # a sidebar in its place, or in a zoomed window
       B\|*) misplaced=1 ;;
     esac
-  done < <(tmux display-message -p 'S|#{pid}' \; list-clients -F 'C|#{window_id}|#{client_flags}' \; list-panes -a -F \
+  done < <(tmux display-message -p 'S|#{pid}' \; list-clients -F 'C|#{client_activity}|#{window_id}|#{client_flags}' \; list-panes -a -F \
     'P|#{pane_id}|#{window_id}|#{@agent_state}|#{session_name}:#{window_index}.#{pane_index}|#{pane_current_command}|#{pane_tty}|#{window_activity}|#{pane_title}' \; list-panes -a -f '#{@agent_sidebar}' -F \
     'B|#{window_zoomed_flag}|#{pane_at_right}#{pane_at_top}#{pane_at_bottom}#{==:#{pane_width},#{@agent_herd_sidebar_width}}' 2>/dev/null)
+  [ -n "$looking" ] && viewed[$looking]=1
   # Rotating or swapping panes fires no hook, so a moved sidebar is noticed here.
   [ -n "$misplaced" ] && "$ROOT/scripts/sidebar.sh" layout 9>&- 8>&-
   # A server restarted within one poll keeps this daemon but reuses pane ids: start afresh.
