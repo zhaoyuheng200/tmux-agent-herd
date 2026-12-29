@@ -131,7 +131,7 @@ read_claude_registry() {
 # In-memory maps keyed by pane id -> prior hash / counter / state; window id -> its tab mark.
 declare -A PREV_HASH PREV_COUNTER PREV_STATE PREV_MARK
 
-PREV_SUMMARY=""
+PREV_SUMMARY="$(get_opt @agent_summary)"
 TOUCHED=$SECONDS
 "$ROOT/scripts/sidebar.sh" layout 9>&- 8>&- &   # after a cleanup below: gives the sidebar its files back
 
@@ -176,7 +176,7 @@ while :; do
   [ -n "$misplaced" ] && "$ROOT/scripts/sidebar.sh" layout 9>&- 8>&-
   # A server restarted within one poll keeps this daemon but reuses pane ids: start afresh.
   if [ "$server" != "${PREV_SERVER:-$server}" ]; then
-    PREV_HASH=() PREV_COUNTER=() PREV_STATE=() PREV_MARK=()
+    PREV_HASH=() PREV_COUNTER=() PREV_STATE=() PREV_MARK=() PREV_SUMMARY=""
   fi
   PREV_SERVER="$server"
 
@@ -265,7 +265,6 @@ while :; do
 
   # Aggregate summary option for the status line (only shows non-zero groups).
   new_summary="$(summary_pill "$n_blocked" "$n_done" "$n_working" "$n_idle")"
-  tmux set-option -gq @agent_summary "$new_summary" 2>/dev/null || true
 
   # Atomic state.json for the CLI + navigator.
   {
@@ -274,10 +273,10 @@ while :; do
     printf ']}\n'
   } > "$STATE_JSON.tmp" && mv -f "$STATE_JSON.tmp" "$STATE_JSON"
 
-  # Only force a status-line redraw when the summary actually changed;
-  # unconditional refresh-client every poll cycle causes visible flashing.
+  # Write the summary only when it changed: tmux redraws every client's whole screen at each
+  # set-option, even to the same value, and once a second that shows as flicker.
   if [ "$new_summary" != "$PREV_SUMMARY" ]; then
-    tmux refresh-client -S 2>/dev/null || true
+    tmux set-option -gq @agent_summary "$new_summary" 2>/dev/null || true
   fi
   PREV_SUMMARY="$new_summary"
 
