@@ -19,11 +19,13 @@ state="${1:-}"; target="${2:-}"; agent="${3:-}"; title="${4:-}"
 
 case "$state" in
   done) mode="$(tmux show-option -gqv @agent_notify_done 2>/dev/null)"; mode="${mode:-display-message}"
-        icon="✓" color="#8aadf4" words="finished" ;;
+        icon="✓" color="$(tmux show-option -gqv @thm_blue 2>/dev/null)" words="finished" ;;
   *)    mode="$(tmux show-option -gqv @agent_notify 2>/dev/null)"; mode="${mode:-both}"
-        icon="●" color="#ed8796" words="needs you" ;;
+        icon="●" color="$(tmux show-option -gqv @thm_red 2>/dev/null)" words="needs you" ;;
 esac
 [ "$mode" = off ] && exit 0
+# The theme's colours, like the status-line pill; plain ones when no theme is loaded.
+[ -n "$color" ] || { [ "$state" = done ] && color=blue || color=red; }
 
 # Suppress notifications for agents whose blocked UI is not yet verified live.
 # (kiro strings are ported from herdr's manifest; enable once confirmed on your
